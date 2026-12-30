@@ -1,0 +1,403 @@
+---
+title: "Pobreza monetaria, servicios básicos y educación en Cusco"
+subtitle: "Análisis socioeconómico 2024–2025 y pronóstico del empleo formal"
+author:
+  - "Andersson Huarancca Huanca"
+  - "Aridni Gabriela Huallpa Cutipa"
+date: "2026-12-29"
+lang: es
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    theme: cosmo
+    include-in-header:
+      text: |
+        <style>
+        main h2 {margin-top:2.5rem; padding-bottom:.45rem; border-bottom:1px solid #ccd5dc}
+        main h3 {margin-top:1.8rem; margin-bottom:.8rem; font-size:1.25rem; color:#244b73}
+        main p {line-height:1.65}
+        .tabla {overflow-x:auto; font-variant-numeric:tabular-nums; font-size:.87rem}
+        .tabla p {color:#536475;font-size:.8rem}
+        </style>
+    embed-resources: true
+    code-fold: true
+    code-summary: "Ver código de ejecución"
+    code-tools: true
+    number-sections: false
+jupyter: python3
+execute:
+  warning: false
+  error: false
+---
+
+**Universidad Nacional de San Antonio Abad del Cusco**  
+Facultad de Economía — Escuela Profesional de Economía  
+Curso: Análisis de Datos Económicos  
+Docente: Olga Vargas Zapata · Prácticas: Sany Leon Curasi  
+Unidad III — Tercer entregable
+
+## Código de ejecución reproducible
+
+```{python}
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path.cwd() / "scripts"))
+from analisis import calculate
+from pronostico import forecast
+from caso_laboral import calculate_labor
+
+# Lectura, ponderación, indicadores y modelos econométricos.
+tablas = calculate()
+laboral = calculate_labor()
+# Validación fuera de muestra y pronósticos mensuales.
+metricas, pronosticos, modelo = forecast()
+```
+
+```{python}
+#| echo: false
+from contenido import read
+import pandas as pd
+
+
+def celda(valor):
+    if pd.isna(valor):
+        return "—"
+    if isinstance(valor, float):
+        if valor != 0 and abs(valor) < 0.0001:
+            return f"{valor:.2e}"
+        return f"{valor:.4f}".rstrip("0").rstrip(".")
+    return str(valor).replace("|", r"\|").replace("\n", " ")
+
+def tabla_md(nombre):
+    df = read(nombre)
+    encabezados = [celda(col) for col in df.columns]
+    filas = ["| " + " | ".join(encabezados) + " |",
+             "| " + " | ".join(["---:" if pd.api.types.is_numeric_dtype(df[col]) else ":---" for col in df.columns]) + " |"]
+    for fila in df.itertuples(index=False, name=None):
+        filas.append("| " + " | ".join(celda(v) for v in fila) + " |")
+    return "\n".join(filas)
+
+def cuadro(nombre, fuente="INEI, ENAHO"):
+    print("\n\n::: {.tabla}\n\n" + tabla_md(nombre) +
+          "\n\n*Fuente: " + fuente + ". Elaboración propia.*\n\n:::\n\n")
+```
+
+## Resumen ejecutivo
+
+En 2025, cerca de 19 de cada 100 personas en Cusco vivían en situación de pobreza monetaria. La proporción cambió poco respecto de 2024. Sin embargo, al comparar los hogares según los servicios que tenían en casa, encontramos una diferencia importante. En 2025, la pobreza alcanzó al 12,65 % de los hogares con agua por red, desagüe por red y electricidad, y al 20,55 % de aquellos a los que les faltaba al menos uno de estos servicios.
+
+También analizamos los ingresos laborales. En Cusco, las mujeres con ingresos positivos por su ocupación principal percibieron en promedio S/ 275,73 menos al mes que los hombres. Al tomar en cuenta la educación y la informalidad, la diferencia estimada fue menor y dejó de ser estadísticamente significativa al 5 %.
+
+Por último, comparamos tres métodos para pronosticar el empleo formal privado. Holt-Winters obtuvo el menor error al contrastar sus pronósticos con los doce meses de 2025.
+
+## 1. Problema y objetivos
+
+### Pregunta de investigación
+
+¿Cómo se relacionan el acceso a los servicios básicos, la educación del jefe del hogar y el número de integrantes con la pobreza monetaria en Cusco?
+
+### Objetivos
+
+Primero, comparamos los indicadores de pobreza de Cusco y del Perú en 2024 y 2025. Luego estudiamos las diferencias entre hogares con distinto acceso a servicios y nivel educativo.
+
+Para el caso 1, analizamos las diferencias de ingreso por sexo y condición de empleo. Finalmente, usamos la serie mensual de empleo formal privado de Cusco para estimar el promedio de puestos de trabajo de cada trimestre de 2026.
+
+## 2. Datos y metodología
+
+### ¿Con qué datos trabajamos?
+
+Usamos la Encuesta Nacional de Hogares (ENAHO) de 2024 y 2025. Para identificar a los hogares de Cusco seleccionamos los códigos UBIGEO que empiezan con 08. Unimos la base Sumaria con los módulos de vivienda, miembros del hogar y educación mediante el año, el conglomerado, la vivienda y el hogar. Para identificar al jefe del hogar usamos también el código de persona.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("calidad")
+```
+
+De los 2 451 hogares de Cusco, uno carecía del dato de educación necesario para la regresión. Por eso el modelo incluye 2 450 hogares.
+
+### ¿Cómo usamos los factores de expansión?
+
+Cada hogar encuestado representa a un número distinto de hogares de la población. Para estimar la cobertura de servicios usamos **FACTOR07**. Para calcular qué porcentaje de personas vive en pobreza, multiplicamos ese factor por **MIEPERHO**, el número de miembros del hogar. En el análisis laboral usamos **FAC500A**, que corresponde a las personas del módulo de empleo.
+
+Calculamos cada promedio multiplicando los valores por sus pesos, sumando esos productos y dividiendo entre la suma de los pesos. En las pruebas estadísticas agrupamos las observaciones por conglomerado y formamos estratos por año, dominio y estrato geográfico. Omitimos de la varianza los estratos con un solo conglomerado. Los errores estándar son aproximados porque tampoco modelamos la posible repetición de hogares entre años.
+
+## 3. Pobreza y desigualdad
+
+### ¿Cuántas personas vivían en pobreza?
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("pobreza")
+```
+
+![](graficos/pobreza.png){width=85%}
+
+En Cusco, la pobreza pasó de 18,54 % a 18,78 %. En el país bajó de 27,58 % a 25,67 %. El cambio en Cusco fue de apenas 0,24 puntos porcentuales. Con esta comparación descriptiva todavía no podemos afirmar que hubo un aumento estadísticamente significativo.
+
+### Brecha y severidad
+
+Para medir la incidencia contamos como pobres a las personas de hogares clasificados en pobreza extrema o no extrema (POBREZA igual a 1 o 2). Para la brecha calculamos cuánto le falta a cada persona para alcanzar la línea de pobreza, como proporción de esa línea. A quienes la superan les asignamos cero. La severidad da más peso a quienes están más lejos de alcanzarla, al elevar al cuadrado cada déficit antes de promediarlo.
+
+En Cusco, la brecha bajó de 4,07 % a 3,75 % y la severidad de 1,29 % a 1,16 %. Así, aunque la proporción de personas pobres se mantuvo cerca del 19 %, el déficit promedio de gasto se redujo.
+
+### Gasto por persona y poder de compra
+
+Dividimos el gasto anual del hogar (GASHOG2D) entre doce y entre el número de integrantes. También comparamos ese gasto con la línea de pobreza local.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("bienestar")
+```
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("deflactacion")
+```
+
+El gasto mensual por persona subió de S/ 686,58 a S/ 693,17. El aumento fue de 0,96 %, mientras que el índice de precios de la ciudad de Cusco subió 1,20 % entre diciembre de 2024 y diciembre de 2025. Al dividir el gasto de 2025 entre 1,012, obtenemos S/ 684,95 a precios de referencia de 2024. La caída real estimada de 0,24 % es aproximada porque usamos precios urbanos de fin de año para comparar promedios de todo el departamento.
+
+### Distribución del gasto
+
+![](graficos/lorenz.png){width=85%}
+
+Las dos curvas de Lorenz casi coinciden. El índice de Gini pasó de 0,2941 a 0,2977. La diferencia es pequeña y habría que evaluar su precisión antes de concluir que aumentó la desigualdad.
+
+## 4. Servicios básicos y educación
+
+### Acceso a agua, desagüe y electricidad
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("servicios")
+```
+
+![](graficos/servicios.png){width=85%}
+
+En ambos años, más del 90 % de los hogares contó con agua por red y electricidad. El mayor déficit estuvo en el desagüe por red. Su cobertura subió de 68,35 % a 71,29 %, de modo que en 2025 casi tres de cada diez hogares todavía carecían de este servicio. Para el agua y el desagüe consideramos las conexiones dentro de la vivienda o del edificio.
+
+### Educación del jefe del hogar
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("educacion")
+```
+
+![](graficos/educacion.png){width=85%}
+
+En 2025, la pobreza alcanzó al 22,08 % de los hogares cuyo jefe no tenía estudios o solo había cursado inicial. Entre los hogares cuyo jefe tenía educación superior, la proporción fue de 7,31 %. Parte de esta diferencia también podría relacionarse con el lugar de residencia y las oportunidades de empleo.
+
+## 5. Prueba de hipótesis ponderada
+
+Comparamos a los hogares que tenían los tres servicios con aquellos a los que les faltaba por lo menos uno. La hipótesis nula plantea que ambos grupos tienen la misma tasa de pobreza. La alternativa plantea que las tasas difieren. Usamos una prueba bilateral al 5 % para cada año.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("hipotesis")
+```
+
+En 2024, la tasa de pobreza fue 11,26 puntos porcentuales mayor entre los hogares a los que les faltaba algún servicio. En 2025, la diferencia fue de 7,91 puntos. Rechazamos la hipótesis de igualdad en ambos años. Para determinar si la brecha entre grupos se redujo de manera significativa haría falta una prueba adicional.
+
+## 6. Modelos econométricos
+
+### Modelo lineal de probabilidad
+
+Se estima un modelo lineal de probabilidad mediante mínimos cuadrados ponderados: Pobre_i = β0 + β1 Servicios_i + β2 Primaria_i + β3 Secundaria_i + β4 Superior_i + β5 Miembros_i + β6 Año2025_i + ε_i. La referencia educativa es sin nivel/inicial, y la temporal es 2024. Los coeficientes de la tabla se multiplican por 100 para expresarse en puntos porcentuales.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("regresion_lineal")
+```
+
+![](graficos/coeficientes.png){width=85%}
+
+Al comparar hogares del mismo tamaño, año y nivel educativo del jefe, tener los tres servicios se asocia con una probabilidad de pobreza 7,22 puntos porcentuales menor. Cada integrante adicional se asocia con 5,59 puntos más. El coeficiente de 2025 tiene un valor p de 0,363, por lo que no encontramos evidencia suficiente de una diferencia entre años una vez considerados esos factores.
+
+El modelo explica una parte pequeña de la variación observada (R² de 0,0842). Además, 203 predicciones quedaron fuera del intervalo de 0 a 1. Por eso estimamos también un modelo logístico, que mantiene las probabilidades dentro de ese intervalo.
+
+### Modelo logístico
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("regresion_logistica")
+```
+
+En el logit, la razón de momios de tres servicios es 0.5819. Equivale a una asociación con momios aproximadamente 41.8% menores, no a una reducción de esa magnitud en la probabilidad. El error cuadrático medio ponderado del logit es 0.1164 frente a 0.1274 del modelo constante, calculado dentro de muestra. Los resultados no representan efectos causales.
+
+## 7. Caso 1, fase 2: empleo e ingresos laborales
+
+### Informalidad en Cusco y en el Perú
+
+Se aplica ENAHO 2025 a la población ocupada de 15 años a más con FAC500A positivo. Se une el módulo 500 con Salud (400) y Educación (300) por conglomerado, vivienda, hogar y persona. Se clasifica como informal al independiente cuyo negocio no tiene RUC, al asalariado de una unidad no registrada o sin seguro financiado por el empleador y al familiar no remunerado. Es una aproximación operativa basada en P507, P510A1 y P419/P419A. No reproduce la totalidad de los criterios oficiales del INEI y puede clasificar algunos casos de modo distinto. Se excluyen casos de categoría ocupacional no identificable.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("informalidad")
+```
+
+Según la regla que aplicamos, de cada 100 ocupados en Cusco, aproximadamente 82 trabajaban en condiciones de informalidad. En el país eran 73. La diferencia estimada fue de 9,18 puntos porcentuales. En Cusco pudimos clasificar a 2 180 de los 2 181 ocupados de la muestra.
+
+### Ingresos por sexo y condición de empleo
+
+El ingreso monetario de la ocupación principal se mide con I524A1 (asalariados, ingreso total) e I530A (independientes, ganancia neta), dividido entre 12 porque son montos anualizados; no incluye ingresos de ocupaciones secundarias ni pagos en especie. Los promedios, medianas, boxplots y contraste por sexo se calculan entre personas con ingreso positivo; la curva de Lorenz incluye los ceros de familiares no remunerados. Se combinan ingresos brutos y netos según categoría, por lo que el indicador es ingreso laboral principal y no exclusivamente salario contractual.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("ingresos")
+```
+
+En promedio, los trabajadores formales percibieron S/ 2 463,37 al mes y los informales S/ 822,25. También encontramos diferencias por sexo dentro de ambos grupos. Entre los informales, por ejemplo, el ingreso medio fue de S/ 915,45 para los hombres y de S/ 692,79 para las mujeres.
+
+### Desigualdad del ingreso laboral
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("gini_laboral")
+```
+
+![](graficos/lorenz_laboral.png){width=85%}
+
+Al incluir a los 412 ocupados con ingreso monetario principal igual a cero, el Gini fue de 0,5779. Conviene distinguirlo del Gini del gasto porque aquí estudiamos cuánto reciben los ocupados en su trabajo principal, mientras que antes analizamos el gasto por integrante del hogar.
+
+### Ingresos según el nivel educativo
+
+![](graficos/cajas_laborales.png){width=85%}
+
+Las cajas muestran cuartiles y medianas ponderados de los ingresos positivos por educación y sexo. Los bigotes alcanzan observaciones dentro de 1,5 veces el rango intercuartílico; los puntos extremos no se dibujan para facilitar la lectura. No se excluyen esos valores de los modelos.
+
+### ¿Cuánto difieren los ingresos de hombres y mujeres?
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("brecha_salarial")
+```
+
+Los hombres percibieron en promedio S/ 1 275,22 y las mujeres S/ 999,48 al mes. La diferencia de S/ 275,73 equivale al 21,62 % del ingreso masculino. El intervalo de confianza del 95 % va de S/ 147,13 a S/ 404,33. Como el intervalo excluye el cero, rechazamos la hipótesis de igualdad de medias.
+
+### Brecha de ingresos al considerar la educación y la informalidad
+
+Modelo log-lineal: ln(ingreso_i) = β0 + β1 Mujer_i + β2 Informal_i + β3 AñosEducación_i + ε_i. Los años aprobados se aproximan con P301A/B/C y se usan anclas de 6 años para primaria completa y 11 para secundaria completa. El nivel de posgrado parte de 16 años. Los casos sin información suficiente se excluyen. Se emplean mínimos cuadrados ponderados con FAC500A y varianza aproximada por diseño.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("regresion_salarios")
+```
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("ajuste_salarios")
+```
+
+Con los datos de 1 748 personas estimamos que, a igual nivel de escolaridad y condición de formalidad, el ingreso de las mujeres fue 11,02 % menor. El valor p fue de 0,1165. Al 5 % de significancia, la evidencia es insuficiente para concluir que persiste una diferencia una vez incluidos estos controles.
+
+La informalidad se asoció con un ingreso 63,63 % menor y cada año adicional de estudios con un ingreso 11,09 % mayor. Calculamos estos porcentajes mediante $100(e^{\beta}-1)$. El modelo explica el 33,37 % de la variación ponderada del logaritmo del ingreso. Quedan fuera factores como las horas trabajadas, la experiencia y la ocupación, lo que limita la interpretación de las brechas.
+
+### Diferencias entre provincias
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("provincias")
+```
+
+![](graficos/mapa_informalidad.png){width=85%}
+
+El mapa representa la incidencia aproximada de informalidad por provincia. Se calculan errores estándar por dominio con las unidades primarias regionales y se exige n ≥ 30, al menos tres conglomerados y CV ≤ 30% para colorear. Son filtros exploratorios propios, no certificación de representatividad del INEI. No se recomienda tomar decisiones de focalización con estas cifras sin validación adicional. Los límites son una versión simplificada de la cartografía INEI 2007 proporcionada por el grupo.
+
+## 8. Series de tiempo
+
+### Empleo formal privado en Cusco entre 2015 y 2025
+
+Reunimos 132 observaciones mensuales de la Planilla Electrónica del Ministerio de Trabajo y Promoción del Empleo (MTPE). Elegimos esta fuente porque cubre todo el periodo para Cusco. No pudimos verificar una serie regional equivalente en BCRPData.
+
+Para 2025 usamos una copia pública del cuadro anual. Los datos de febrero a abril coinciden con el reporte oficial mensual. Enero presenta una revisión y queda pendiente cotejar el cuadro completo con el anuario oficial. En `datos_raw/fuentes_serie.md` detallamos las fuentes de cada año.
+
+### Tendencia y estacionalidad
+
+![](graficos/descomposicion.png){width=85%}
+
+La caída más visible se produjo en 2020. Entre marzo y mayo, el empleo registrado pasó de 67 862 a 49 475 puestos. En los años siguientes se recuperó. También observamos descensos al inicio de varios años, por lo que incorporamos la estacionalidad en el pronóstico.
+
+Para separar la tendencia y el ciclo del resto de la serie usamos una media móvil centrada de doce meses. Luego promediamos las desviaciones de cada mes del calendario para estimar el componente estacional. La parte restante corresponde al componente irregular. Calculamos la variación interanual comparando cada mes con el mismo mes del año anterior.
+
+## 9. Pronóstico y validación temporal
+
+### ¿Qué método funcionó mejor en 2025?
+
+Usamos los datos de 2015 a 2024 para estimar tres modelos y reservamos los doce meses de 2025 para comprobar sus resultados. El método naïve repite el último valor observado. Holt-Winters actualiza el nivel, la tendencia y la estacionalidad. La regresión combina una tendencia lineal con once variables indicadoras para los meses.
+
+El RMSE expresa el error en puestos de trabajo y penaliza más los errores grandes. El MAPE permite leer el error absoluto promedio en términos porcentuales.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("metricas_pronostico", "MTPE, Planilla Electrónica")
+```
+
+![](graficos/validacion.png){width=85%}
+
+Holt-Winters obtuvo el menor error en ambas medidas, con un RMSE de 4 472 puestos y un MAPE de 4,93 %. Lo elegimos para proyectar los cuatro trimestres de 2026.
+
+### Pronóstico trimestral para 2026
+
+Volvimos a estimar los modelos con la serie completa hasta diciembre de 2025. Cada trimestre muestra el promedio de los tres pronósticos mensuales. El ejercicio es retrospectivo porque usamos datos revisados del anuario de 2025.
+
+```{python}
+#| echo: false
+#| output: asis
+cuadro("pronosticos_trimestrales", "MTPE, Planilla Electrónica")
+```
+
+![](graficos/pronostico.png){width=85%}
+
+Holt-Winters proyectó un promedio de 85 640 puestos para el primer trimestre y de 92 824 para el cuarto. En el conjunto del año, el promedio previsto superó en 3,85 % al de 2025.
+
+### Comparación con los datos del BCRP
+
+En diciembre de 2025, el empleo formal privado creció 9,17 % interanual en Cusco según la serie del MTPE. El BCRP registró un crecimiento nacional de 5,4 % para ese mismo mes.
+
+El BCRP también proyectó un crecimiento del consumo privado nacional de 3,0 % para 2026. Esa cifra ayuda a describir el contexto económico, pero mide otra variable. No encontramos una proyección del BCRP o del MEF para contrastar directamente nuestro pronóstico de empleo formal privado en Cusco.
+
+## 10. Conclusiones y propuestas
+
+### Principales resultados
+
+En Cusco, la pobreza monetaria se mantuvo cerca del 19 % en los dos años estudiados. La diferencia más clara apareció al comparar hogares con distinto acceso a servicios básicos. Incluso al considerar la educación del jefe y el tamaño del hogar, quienes contaban con los tres servicios presentaron una menor probabilidad estimada de pobreza.
+
+En el mercado laboral, la brecha promedio entre hombres y mujeres se redujo al incluir la educación y la informalidad en el modelo. La comparación inicial y la regresión responden a preguntas distintas. La primera describe lo que percibió cada grupo. La segunda compara a personas con características similares en las variables que pudimos observar.
+
+### Propuestas y límites del estudio
+
+Proponemos identificar primero las localidades con menor cobertura de desagüe y evaluar qué dificultades impiden conectar más viviendas a la red. En el ámbito laboral, convendría estudiar cómo varían los ingresos por horas trabajadas y ocupación antes de diseñar medidas para reducir las brechas.
+
+El mapa provincial ofrece una primera aproximación. Para orientar recursos se necesitaría verificar la precisión de cada estimación con información local. Del mismo modo, el crecimiento previsto del empleo en planilla solo cubre una parte del mercado laboral, por lo que no permite anticipar por sí solo cómo cambiará la pobreza.
+
+## Referencias y reproducibilidad
+
+### Fuentes consultadas
+
+INEI. ENAHO 2024 y 2025, Sumaria, módulos 100, 200, 300, 400 y 500, diccionarios de datos y fichas técnicas. https://proyectos.inei.gob.pe/microdatos/
+
+MTPE. Anuarios Estadísticos Sectoriales 2015–2023 y 2025; Reporte de empleo formal en Cusco de diciembre de 2024. BCRP. Reporte de Inflación, diciembre 2025 y Nota Semanal 6 de 2026. INEI. Informe técnico de precios, diciembre 2025. Enlaces específicos en datos_raw/fuentes_serie.md y datos_raw/fuentes_laboral.md.
+
+Vargas Zapata, Olga (2026). Trabajo de investigación: proyecto integrador para las tres unidades del semestre. UNSAAC. Caso 1 de aplicación práctica, fases 1–3.
+
+### Cómo reproducir los resultados
+
+El repositorio contiene código Python comentado, el archivo fuente Quarto, diccionario de variables y tablas y gráficos exportados. El ZIP original de ENAHO se mantiene localmente fuera del control de versiones. Para reproducir: instalar requirements.txt, copiar los tres ZIP de ENAHO a datos_raw y ejecutar quarto render informe.qmd.
+

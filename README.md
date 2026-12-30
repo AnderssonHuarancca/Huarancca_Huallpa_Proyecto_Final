@@ -56,22 +56,11 @@ Los códigos producen resultados numéricos, gráficos y archivos locales de tra
 - `presentacion/`: guion de exposición.
 - `diccionario_variables.xlsx`: variables, unidades y definiciones.
 
-## Contribuciones del equipo
+## Integrantes
 
-### Andersson Huarancca
-- Recopilación, limpieza y procesamiento de las bases de datos.
-- Desarrollo de scripts, modelos estadísticos y pronósticos.
-- Generación de tablas y gráficos para el análisis.
-- Organización y gestión del repositorio en GitHub.
+- Andersson Huarancca Huanca
+- Aridni Gabriela Huallpa Cutipa
 
-### Gabriela Huallpa
-- Revisión de fuentes de información y contexto macroeconómico.
-- Análisis e interpretación de los resultados y gráficos.
-- Redacción de conclusiones y revisión del informe final.
-- Elaboración del guion para la exposición.
+## Participación
 
-### Trabajo conjunto
-- Definición de los objetivos de investigación.
-- Discusión y validación de los resultados obtenidos.
-- Revisión del informe final y preparación de la presentación.
-- Coordinación y entrega del proyecto final.
+El proyecto fue desarrollado de manera conjunta por ambos integrantes, desde la revisión de las fuentes de información hasta el análisis de los resultados y la elaboración del informe final.

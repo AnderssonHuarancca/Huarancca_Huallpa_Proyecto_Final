@@ -56,6 +56,22 @@ Los códigos producen resultados numéricos, gráficos y archivos locales de tra
 - `presentacion/`: guion de exposición.
 - `diccionario_variables.xlsx`: variables, unidades y definiciones.
 
-## Entrega por GitHub
+## Contribuciones del equipo
 
-En GitHub Desktop, confirmar los archivos agregados, escribir un mensaje de commit (por ejemplo, «Tercera entrega: informe final y análisis reproducible»), pulsar **Commit to main** y después **Push origin**. Si el repositorio es privado, invitar a la docente o compartir por el método que ella indique. Entregar el PDF y el enlace del repositorio en Classroom, de acuerdo con las instrucciones de la docente.
+### Andersson Huarancca
+- Recopilación, limpieza y procesamiento de las bases de datos.
+- Desarrollo de scripts, modelos estadísticos y pronósticos.
+- Generación de tablas y gráficos para el análisis.
+- Organización y gestión del repositorio en GitHub.
+
+### Gabriela Huallpa
+- Revisión de fuentes de información y contexto macroeconómico.
+- Análisis e interpretación de los resultados y gráficos.
+- Redacción de conclusiones y revisión del informe final.
+- Elaboración del guion para la exposición.
+
+### Trabajo conjunto
+- Definición de los objetivos de investigación.
+- Discusión y validación de los resultados obtenidos.
+- Revisión del informe final y preparación de la presentación.
+- Coordinación y entrega del proyecto final.
